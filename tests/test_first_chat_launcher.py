@@ -27,7 +27,7 @@ class FirstChat(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
             try:
                 try:
-                    proc = subprocess.run([SCRIPT, '--port', str(server.server_port), '--model', 'fixture', '--disposable'], input='/state\nHello there.\n/state\nWhat did I just say?\n/state\n', text=True, capture_output=True, timeout=20, env={'OPENAI_API_KEY':'poison-sentinel','SSH_AUTH_SOCK':'poison-sentinel','GIT_CONFIG_GLOBAL':'poison-sentinel'})
+                    proc = subprocess.run([SCRIPT, '--port', str(server.server_port), '--model', 'fixture', '--disposable'], input='/state\nHello there.\n/state\nWhat did I just say?\n/state\nHow long has it been since we last spoke?\n', text=True, capture_output=True, timeout=20, env={'OPENAI_API_KEY':'poison-sentinel','SSH_AUTH_SOCK':'poison-sentinel','GIT_CONFIG_GLOBAL':'poison-sentinel'})
                 except subprocess.TimeoutExpired as exc:
                     self.fail(f'Chat timed out: {exc.stdout!r} {exc.stderr!r}; requests={len(requests)}')
             finally:
@@ -47,5 +47,7 @@ class FirstChat(unittest.TestCase):
             self.assertFalse(payload.get('tools'))
             self.assertEqual(payload['model'], 'fixture')
             self.assertTrue(any(m['role'] == 'system' and 'Local time:' in m['content'] and 'Relationship:' in m['content'] for m in payload['messages']), payload['messages'])
-        self.assertIn('Last contact', str(requests[1][2]['messages']))
+        self.assertIn('Gap before this chat: there was no earlier contact recorded', str(requests[1][2]['messages']))
+        self.assertIn('Previous message gap: less than a minute', str(requests[1][2]['messages']))
+        self.assertIn('I don’t have any earlier contact recorded for this lab.', proc.stdout)
         self.assertIn('Synthetic reply.', str(requests[1][2]['messages']))

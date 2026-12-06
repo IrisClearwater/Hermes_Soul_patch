@@ -1,6 +1,7 @@
 """Inside the network-isolated namespace. Only foreground text is exported."""
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -10,6 +11,23 @@ sys.path.insert(0, '/hermes')
 import httpx
 from openai import OpenAI
 from run_agent import AIAgent
+
+
+_GAP_QUESTION = re.compile(r"how long (?:has it been since we last spoke|since we last spoke|ago did we last speak)[?.!]?", re.I)
+
+
+def describe_gap(seconds):
+    if seconds is None:
+        return 'there was no earlier contact recorded'
+    if seconds < 60:
+        return 'less than a minute'
+    minutes = seconds // 60
+    parts = []
+    for unit, size in (('day', 1440), ('hour', 60), ('minute', 1)):
+        amount, minutes = divmod(minutes, size)
+        if amount:
+            parts.append(f'{amount} {unit}' + ('s' if amount != 1 else ''))
+    return ' and '.join(parts[:2])
 
 
 def main():
@@ -37,6 +55,7 @@ def main():
         raise SystemExit('Refusing to chat: Hermes enabled tools.')
     history = []
     last_hint = None
+    opening_gap = None
     if sys.stdin.isatty():
         print('Iris Lab · /state shows the last behaviour cue · /quit exits', flush=True)
     while True:
@@ -59,13 +78,28 @@ def main():
         if not message.strip(): continue
         start = time.monotonic()
         behaviour = hint(session_id=session, platform='cli', sender_id='iris-lab-local', user_message=message) if hint else None
-        last_hint = behaviour['context'] if behaviour else None
-        setattr(agent, 'ephemeral_system_prompt', persona + ('\n\n' + last_hint if last_hint else ''))
-        outcome = agent.run_conversation(message, conversation_history=history)
-        if outcome.get('failed') or not outcome.get('final_response'):
-            print('Iris: no model reply; check the selected local endpoint.', outcome.get('error', ''), file=sys.stderr)
-            return 1
-        reply = outcome['final_response']
+        last_hint = None
+        if behaviour:
+            previous = describe_gap(behaviour['seconds_since_previous_turn'])
+            if not history:
+                opening_gap = previous
+            last_hint = f"{behaviour['context']} Gap before this chat: {opening_gap or 'unknown'}. Previous message gap: {previous}. Use these measured gaps; do not infer a gap from greetings."
+        if hint and _GAP_QUESTION.fullmatch(message.strip()):
+            if opening_gap is None:
+                reply = "I can’t verify the gap before this chat."
+            elif opening_gap == 'there was no earlier contact recorded':
+                reply = "I don’t have any earlier contact recorded for this lab."
+            else:
+                reply = f"Before this chat, it had been {opening_gap}."
+            # This reply is computed locally, not sent to the model on this turn.
+            last_hint = None
+        else:
+            setattr(agent, 'ephemeral_system_prompt', persona + ('\n\n' + last_hint if last_hint else ''))
+            outcome = agent.run_conversation(message, conversation_history=history)
+            if outcome.get('failed') or not outcome.get('final_response'):
+                print('Iris: no model reply; check the selected local endpoint.', outcome.get('error', ''), file=sys.stderr)
+                return 1
+            reply = outcome['final_response']
         print('Iris:', reply, flush=True)
         history += [{'role':'user','content':message}, {'role':'assistant','content':reply}]
         print(f'Lab turn: {time.monotonic()-start:.2f}s', file=sys.stderr)

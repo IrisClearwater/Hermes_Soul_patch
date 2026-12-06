@@ -27,7 +27,7 @@ def context(message, state, now=None):
         contact = Contact(store, config, dynamics)
         last = contact.last_user_at()
         now = max(last, now)
-        hours = (now - last) / 3600 if last else 0
+        seconds = int(now - last) if last else None
         waking = contact.waking_seconds(last, now) / 3600 if last else 0
         dynamics.on_owner_message(message, now=now, waking_gap_hours=waking, unanswered=0)
         store.set("last_user_at", now)
@@ -35,17 +35,17 @@ def context(message, state, now=None):
         clock = datetime.fromtimestamp(now, zone).strftime("%a %d %b, %H:%M %Z")
         def label(key):
             return snap[key].replace("_", " ")
-        gap = f"Last contact {hours:.1f}h ago." if last else "First contact."
-        return (f"Local time: {clock}. {gap} Mood: {label('mood_band')}. "
-                f"Energy: {label('energy_band')}. Curiosity: {label('curiosity_band')}. "
-                f"Relationship: {snap['phase']}. Let these subtly inform tone.")
+        return {"seconds_since_previous_turn": seconds,
+                "context": (f"Local time: {clock}. Mood: {label('mood_band')}. "
+                            f"Energy: {label('energy_band')}. Curiosity: {label('curiosity_band')}. "
+                            f"Relationship: {snap['phase']}. Let these subtly inform tone.")}
     finally:
         store.close()
 
 
 def main():
     request = json.load(sys.stdin)
-    print(json.dumps({"context": context(request["message"], os.environ["IRIS_LAB_STATE"], request.get("now"))}))
+    print(json.dumps(context(request["message"], os.environ["IRIS_LAB_STATE"], request.get("now"))))
 
 
 if __name__ == "__main__":

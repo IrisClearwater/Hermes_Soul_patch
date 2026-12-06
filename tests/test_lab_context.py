@@ -27,7 +27,8 @@ class LabContextTest(unittest.TestCase):
         result = self.turn(message=message, now=1719835200)
         self.assertEqual(result.returncode, 0, result.stderr)
         output = json.loads(result.stdout)
-        self.assertEqual(set(output), {'context'})
+        self.assertEqual(set(output), {'context', 'seconds_since_previous_turn'})
+        self.assertIsNone(output['seconds_since_previous_turn'])
         context = output['context']
         for cue in ('13:00 BST', 'Mood:', 'Energy:', 'Curiosity:'):
             self.assertIn(cue, context)
@@ -42,4 +43,4 @@ class LabContextTest(unittest.TestCase):
         second = self.turn(message='I am back', now=1719838800)
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn('14:00 BST', json.loads(second.stdout)['context'])
-        self.assertIn('Last contact 1.0h ago', json.loads(second.stdout)['context'])
+        self.assertEqual(json.loads(second.stdout)['seconds_since_previous_turn'], 3600)

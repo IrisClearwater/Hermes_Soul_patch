@@ -16,9 +16,10 @@ def context(*, session_id='', platform='', sender_id='', parent_session_id='', u
             input=json.dumps({'message': user_message}).encode(), capture_output=True,
             cwd='/soul', env={'HOME':'/private', 'PATH':'/usr/bin', 'IRIS_LAB_STATE':'/state',
                               'PYTHONNOUSERSITE':'1', 'TZ':'Europe/London'}, timeout=3, check=True)
-        hint = json.loads(result.stdout)['context']
-        if isinstance(hint, str) and len(hint) <= 8192:
-            return {'context':hint}
+        data = json.loads(result.stdout)
+        hint, gap = data['context'], data['seconds_since_previous_turn']
+        if isinstance(hint, str) and 0 < len(hint) <= 8192 and (gap is None or type(gap) is int and gap >= 0):
+            return data
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
     print('Iris: behaviour unavailable; continuing without it.', file=sys.stderr, flush=True)
