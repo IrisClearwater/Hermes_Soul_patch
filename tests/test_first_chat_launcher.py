@@ -27,15 +27,20 @@ class FirstChat(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
             try:
                 try:
-                    proc = subprocess.run([SCRIPT, '--port', str(server.server_port), '--model', 'fixture', '--disposable'], input='Hello there.\nWhat did I just say?\n', text=True, capture_output=True, timeout=20, env={'OPENAI_API_KEY':'poison-sentinel','SSH_AUTH_SOCK':'poison-sentinel','GIT_CONFIG_GLOBAL':'poison-sentinel'})
+                    proc = subprocess.run([SCRIPT, '--port', str(server.server_port), '--model', 'fixture', '--disposable'], input='/state\nHello there.\n/state\nWhat did I just say?\n/state\n', text=True, capture_output=True, timeout=20, env={'OPENAI_API_KEY':'poison-sentinel','SSH_AUTH_SOCK':'poison-sentinel','GIT_CONFIG_GLOBAL':'poison-sentinel'})
                 except subprocess.TimeoutExpired as exc:
                     self.fail(f'Chat timed out: {exc.stdout!r} {exc.stderr!r}; requests={len(requests)}')
             finally:
                 server.shutdown(); thread.join()
         self.assertEqual(proc.returncode, 0, f"{proc.stderr} {proc.stdout}; requests={len(requests)}")
         self.assertEqual(proc.stdout.count('Synthetic reply.'), 2, proc.stdout + proc.stderr)
+        self.assertIn('Behaviour is on.', proc.stdout)
+        cues = [line.removeprefix('Lab: Last model cue: ') for line in proc.stdout.splitlines()
+                if line.startswith('Lab: Last model cue: ')]
+        self.assertEqual(len(cues), 2)
         self.assertEqual(len(requests), 2)
-        for path, headers, payload in requests:
+        for (path, headers, payload), cue in zip(requests, cues, strict=True):
+            self.assertTrue(any(m['role'] == 'system' and cue in m['content'] for m in payload['messages']))
             self.assertEqual(path, '/v1/chat/completions')
             self.assertNotIn('Authorization', headers)
             self.assertNotIn('poison-sentinel', str(requests))

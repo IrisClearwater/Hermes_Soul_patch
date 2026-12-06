@@ -36,16 +36,31 @@ def main():
     if getattr(agent, "tools", None):
         raise SystemExit('Refusing to chat: Hermes enabled tools.')
     history = []
+    last_hint = None
+    if sys.stdin.isatty():
+        print('Iris Lab · /state shows the last behaviour cue · /quit exits', flush=True)
     while True:
         try:
             message = input('Dom> ' if sys.stdin.isatty() else '')
         except (KeyboardInterrupt, EOFError):
             break
         if message == '/quit': break
+        if message == '/state':
+            if last_hint is not None:
+                status = 'Last model cue: ' + last_hint
+            elif hint is None:
+                status = 'Behaviour is off for this session.'
+            elif history:
+                status = 'No behaviour cue was attached to the last turn.'
+            else:
+                status = 'Behaviour is on. Send a message to generate the first cue.'
+            print('Lab:', status, flush=True)
+            continue
         if not message.strip(): continue
         start = time.monotonic()
         behaviour = hint(session_id=session, platform='cli', sender_id='iris-lab-local', user_message=message) if hint else None
-        setattr(agent, 'ephemeral_system_prompt', persona + ('\n\n' + behaviour['context'] if behaviour else ''))
+        last_hint = behaviour['context'] if behaviour else None
+        setattr(agent, 'ephemeral_system_prompt', persona + ('\n\n' + last_hint if last_hint else ''))
         outcome = agent.run_conversation(message, conversation_history=history)
         if outcome.get('failed') or not outcome.get('final_response'):
             print('Iris: no model reply; check the selected local endpoint.', outcome.get('error', ''), file=sys.stderr)
