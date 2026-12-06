@@ -1,0 +1,5 @@
+name: iris-lab-context
+version: 1.0.0
+description: Private local behaviour hint; no tools, platforms or delivery.
+kind: standalone
+provides_hooks: [pre_llm_call]
