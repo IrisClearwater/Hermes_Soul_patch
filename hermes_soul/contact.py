@@ -1,6 +1,5 @@
 """Owner contact gaps. Silence produces no observation by itself, so the host states it as a fact."""
 from datetime import datetime
-from zoneinfo import ZoneInfo
 import json
 import time
 
@@ -11,13 +10,8 @@ from .channels import clean_history_for_im
 from .memory import active as record_active, terms
 from .embedding import canonical_record_text, cosine_similarity
 
-ZONE = ZoneInfo("Asia/Shanghai")
 _CANCEL_WORDS = ("改天", "去不了", "取消", "下次再", "没空去", "不去了", "算了不去")
 _FULFILL_CUES = ("带你去", "出发", "走吧", "买好", "买回", "到店", "安排上", "兑现", "去喝", "去逛", "准备出门")
-
-
-def iso(ts):
-    return datetime.fromtimestamp(ts, ZONE).isoformat(timespec="minutes") if ts else None
 
 
 class Contact:
@@ -26,6 +20,9 @@ class Contact:
         self.dynamics = dynamics or Dynamics(store, config)
         self.embeddings = embeddings
         self.thresholds = sorted(float(h) for h in config.get("contact", {}).get("gap_hours", [3, 8, 24, 48, 72, 120, 168]))
+
+    def _iso(self, ts):
+        return datetime.fromtimestamp(ts, self.s.zone).isoformat(timespec="minutes") if ts else None
 
     def last_user_at(self):
         return float(self.s.get("last_user_at", 0) or 0)
@@ -54,7 +51,7 @@ class Contact:
         last = self.last_user_at()
         delivering_mode = self.cfg.get("delivery", {}).get("mode", "draft")
         delivering = delivering_mode in {"telegram", "qq", "both"} and self.cfg.get("delivery", {}).get("authorized") is True
-        ctx = {"owner_last_message_at": iso(last), "delivery": delivering_mode if delivering else "draft"}
+        ctx = {"owner_last_message_at": self._iso(last), "delivery": delivering_mode if delivering else "draft"}
         waking, unanswered_sent = 0.0, 0
         if last:
             waking = self.waking_seconds(last, now) / 3600
@@ -73,7 +70,7 @@ class Contact:
                 {
                     "role": c["role"],
                     "text": (clean_history_for_im(c["content"], max_chars=120) if c["role"] == "assistant" else c["content"][:200]),
-                    "at": iso(c["created"]),
+                    "at": self._iso(c["created"]),
                 }
                 for c in self.s.db.execute(
                     "SELECT role,content,created FROM chats WHERE status='complete' AND coalesce(room_id,'house')='house' AND created>=? ORDER BY created DESC LIMIT 2",
@@ -88,7 +85,7 @@ class Contact:
             WHERE o.status IN ('sent','uncertain') AND m.updated>? ORDER BY m.updated DESC LIMIT 8""",
             (max(last, now - 86400) if last else now - 86400,)).fetchall()
         if sent and (purpose == "chat" or not snap["suppress_stale_exchange"]):
-            ctx["recent_proactive_messages"] = [{"text": r["content"][:300], "sent_at": iso(r["updated"])} for r in sent[::-1]]
+            ctx["recent_proactive_messages"] = [{"text": r["content"][:300], "sent_at": self._iso(r["updated"])} for r in sent[::-1]]
         if not delivering:
             ctx["delivery_note"] = render("外发未开启：想说的话只是草稿，<<OWNER>>没有看到，不算已读不回", self.cfg)
         returned = self.s.get("contact_return")
@@ -119,8 +116,8 @@ class Contact:
                 "id": item["id"],
                 "label": item["label"],
                 "content": p.get("content", "")[:240],
-                "window_start": iso(p.get("window_start")),
-                "window_end": iso(p.get("window_end")),
+                "window_start": self._iso(p.get("window_start")),
+                "window_end": self._iso(p.get("window_end")),
                 "status": st,
             }
             if st == "anticipating":
@@ -288,7 +285,7 @@ class Contact:
         if not level_crossed and not phase_shifted:
             return comm_oids[-1] if comm_oids else None
         level = new_level or round(waking, 1)
-        text = (f"主人上次发来消息是 {iso(last)}，到现在过去了 {round((now-last)/3600, 1)} 小时"
+        text = (f"主人上次发来消息是 {self._iso(last)}，到现在过去了 {round((now-last)/3600, 1)} 小时"
                 f"（除去睡眠约 {round(waking, 1)} 小时），一直没有新消息。")
         text += render(f"这段时间你主动发给<<OWNER>> {sent} 条消息，<<OWNER>>都还没有回复。" if sent else "这段时间你没有给<<OWNER>>发出过消息。", self.cfg)
         if phase == "angry":
@@ -329,14 +326,14 @@ class Contact:
         cur_hours = round((now - last) / 3600, 1)
         cur_waking = round(waking, 1)
         if was_locked and existing.get("hysteresis_locked"):
-            orig_prev = existing.get("initial_previous_message_at") or existing.get("previous_message_at") or iso(last)
+            orig_prev = existing.get("initial_previous_message_at") or existing.get("previous_message_at") or self._iso(last)
             orig_hours = existing.get("initial_hours_since", existing.get("hours_since", cur_hours))
             orig_waking = existing.get("initial_waking_hours_since", existing.get("waking_hours_since", cur_waking))
             orig_unanswered = existing.get("initial_unanswered_sent", existing.get("unanswered_sent", unanswered))
             turns = int(existing.get("repair_turns", 1)) + 1
             info = {
                 "at": now,
-                "previous_message_at": orig_prev if not dyn["fully_resolved"] else iso(last),
+                "previous_message_at": orig_prev if not dyn["fully_resolved"] else self._iso(last),
                 "hours_since": orig_hours,
                 "waking_hours_since": orig_waking,
                 "unanswered_sent": orig_unanswered,
@@ -353,11 +350,11 @@ class Contact:
         else:
             info = {
                 "at": now,
-                "previous_message_at": iso(last),
+                "previous_message_at": self._iso(last),
                 "hours_since": cur_hours,
                 "waking_hours_since": cur_waking,
                 "unanswered_sent": unanswered,
-                "initial_previous_message_at": iso(last),
+                "initial_previous_message_at": self._iso(last),
                 "initial_hours_since": cur_hours,
                 "initial_waking_hours_since": cur_waking,
                 "initial_unanswered_sent": unanswered,

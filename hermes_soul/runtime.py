@@ -9,6 +9,7 @@ import time
 import uuid
 
 from .config import parse_object
+from .timezones import configured_zone
 from .schedule import sleep_until, next_allowed
 from .mcp import Xiaohongshu, feed_cards
 from .prompts import IDENTITY_CONTRACT, CHOOSE, PICK, REMEMBER, CHAT, render
@@ -44,7 +45,7 @@ class StaleActivity(RuntimeError):
 class Runtime:
     def __init__(self, config):
         self.cfg = config
-        self.store = Store(config["home"])
+        self.store = Store(config["home"], configured_zone(config))
         self.store.recover()
         self.embedding_client = OpenAIEmbeddingClient(config)
         self.embeddings = EmbeddingStore(self.store, self.embedding_client)
@@ -165,11 +166,10 @@ class Runtime:
 
     def background_context(self, query="", purpose="chat"):
         from datetime import datetime
-        from zoneinfo import ZoneInfo
         focused = [self.life.get_record(rid) for rid in self.store.get("focus_ids", [])]
         focused = [r for r in focused if r and active(r) and not self.attention.blocked(r['id'])][:3]
         contact_state = self.contact.state(purpose=purpose)
-        ctx = {"now":datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(), "revision":self.store.get("revision"),
+        ctx = {"now":datetime.fromtimestamp(time.time(), self.store.zone).isoformat(), "revision":self.store.get("revision"),
                "capabilities":{"available":sorted(self.attention.available_capabilities()),"weather_verification":"需单独的官方来源，当前尚未接入",
                                "physical_actions":"角色想象与拟议活动应标注为想象或计划"},
                "current_focus":self.store.get("focus_choice"), "recent_activities":self.attention.activity_summary(),
@@ -329,7 +329,7 @@ class Runtime:
             self.store.checkpoint(aid, {"refs": refs, "cards": cards, "opened": seen})
             choice = parse_object(await self.model("browse_choice", PICK,
                  {"life": self.background_context(query, "browse"), "cards": [{k:v for k,v in c.items() if k != "xsec_token"} for c in cards], "opened_this_activity": seen,
-                  "last_read_text": compact_content("get_feed_detail",detail) if detail and "tool_error" not in detail else detail}))
+                  "last_read_text": compact_content("get_feed_detail",detail, self.store.zone) if detail and "tool_error" not in detail else detail}))
             self.check_revision(revision)
             action = choice.get("action")
             self.store.event("attention", {"activity_id": aid, "choice": choice})
@@ -477,7 +477,7 @@ class Runtime:
                 continue
             p = json.loads(row["payload"]) if isinstance(row["payload"], str) else row["payload"]
             if p.get("tool") == "get_feed_detail":
-                comp = compact_content("get_feed_detail", p.get("content", {}))
+                comp = compact_content("get_feed_detail", p.get("content", {}), self.store.zone)
                 img = str(comp.get("image_url") or "").strip()
                 s_url = str(p.get("source_url") or "").strip()
                 detail_obs.append({
@@ -520,7 +520,7 @@ class Runtime:
         observations = []
         for oid in refs:
             row = self.store.db.execute("SELECT * FROM observations WHERE id=?", (oid,)).fetchone()
-            observations.append(normalized(row))
+            observations.append(normalized(row, self.store.zone))
         query = " ".join(o.get('text','') or str(o.get('content',{}).get('title','')) for o in observations)[:1000]
         self.store.step(aid, "reflection", "running", refs=refs)
         context = {"life": self.background_context(query,"reflect"), "observations": observations,
@@ -727,7 +727,7 @@ class Runtime:
                 fresh = self.mcp.data(await self.mcp.call("get_feed_detail", {"feed_id": row["feed_id"], "xsec_token": row["xsec_token"], "load_all_comments": False}))
             except Exception as exc:
                 return s.update(row["id"], status="blocked", checks=["发送前重新读取失败：" + describe(exc)["code"]])
-            facts = compact_content("get_feed_detail", fresh)
+            facts = compact_content("get_feed_detail", fresh, self.store.zone)
             topics = s.topic_issues(facts.get("title", "") + facts.get("body", ""))
             if not facts.get("title") and not facts.get("body") or topics:
                 return s.update(row["id"], status="blocked", checks=["发送前帖子不可读或话题变化"] + topics)
@@ -1258,7 +1258,7 @@ class Runtime:
 
     def status(self):
         return {"budget": {**self.store.budget_usage(), "limit": self.cfg.get("max_calls_per_day", 500)}, "paused": self.store.get("paused"), "active_id": self.active_id,
-                "sleeping": bool(sleep_until(self.cfg)), "sleep_schedule": self.cfg.get("sleep_schedule", {"enabled": False}),
+                "timezone": self.store.zone.key, "sleeping": bool(sleep_until(self.cfg)), "sleep_schedule": self.cfg.get("sleep_schedule", {"enabled": False}),
                 "next_wake": next_allowed(self.cfg, max(time.time(), self.store.get("next_wake", 0) or 0)), "revision": self.store.get("revision"),
                 "login": self.last_login, "qq_login": self.last_qq_login, "error": self.last_error, "model_busy": self.process_purpose,
                 "proactive_delivery": self.cfg.get("delivery", {}).get("mode", "draft"), "delivery_block": self.expressions.delivery_block(foreground=bool(self.chat_waiting)),

@@ -29,7 +29,7 @@ class SocialTests(unittest.IsolatedAsyncioTestCase):
         home = Path(self.temp.name)
         token = home / "bot-token"
         token.write_text("fake")
-        self.cfg = {'home': self.temp.name, 'mcp_url': 'http://127.0.0.1:1/mcp', 'interval_seconds': 720,
+        self.cfg = {'timezone': 'Asia/Shanghai', 'home': self.temp.name, 'mcp_url': 'http://127.0.0.1:1/mcp', 'interval_seconds': 720,
                     'idle_max_seconds': 720, 'max_calls_per_day': 120, 'max_browse_steps': 3,
                     'delivery': {'mode': 'telegram', 'authorized': True, 'chat_id': 'owner', 'token_file': str(token),
                                  'quiet_start': 22, 'quiet_end': 8},

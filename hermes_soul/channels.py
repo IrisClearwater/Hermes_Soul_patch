@@ -21,14 +21,12 @@ Ported and adapted from ssamurias/dsh-fish (`lib/channels.js`, `lib/say.js`,
 """
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 import re
 import time
 import uuid
 import httpx
 from .prompts import render, PERSONA_DEFAULTS
 
-ZONE = ZoneInfo("Asia/Shanghai")
 SCENES = {"desk", "private", "group"}
 KEY_MAX = 120
 CHANNELS_MAX = 40
