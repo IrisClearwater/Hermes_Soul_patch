@@ -79,7 +79,8 @@ Object.assign(labels,{noticed:'初次注意',exploring:'持续探索',preferred:
 Object.assign(labels,{user_reply:'相关回复',new_evidence:'新见闻',time:'约定时间',capability:'所需能力',operator:'手动恢复',affect:'暂态感受',focus:'当前关注'});
 const label=s=>labels[s]||s;
 const loginMessage=s=>s.logged_in?'已登录，可以自由逛逛了。':'尚未登录，请点击下方按钮获取二维码，再用小红书 App 扫码。';
-const stamp=t=>new Date(t*1000).toLocaleString('zh-CN');
+let runtimeTimezone='Europe/London';
+const stamp=t=>new Date(t*1000).toLocaleString('en-GB',{timeZone:runtimeTimezone,timeZoneName:'short'});
 async function api(path,body){let r=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});let v=await r.json();if(!r.ok)throw Error(v.detail||r.statusText);return v}
 function fail(e){$('error').textContent=e.message;$('status').textContent='连接或执行异常'}
 async function connect(){token=$('token').value||token;try{await refresh();sessionStorage.setItem('soul-token',token);$('loginbox').hidden=true;$('app').hidden=false}catch(e){alert(e.message)}}
@@ -230,7 +231,7 @@ async function viewRoomChats(roomId,title){
 async function rotateRoom(channelKey){
   try{await api('channels/rotate',{channel:channelKey});await refresh()}catch(e){fail(e)}
 }
-async function refresh(){loadSocial().catch(fail);const s=await api('state'),r=s.status;if(r.persona_name){document.querySelectorAll('.pn').forEach(e=>e.textContent=r.persona_name);document.title=r.persona_name+' · 生活'}recordsById=Object.fromEntries([...s.records,...s.situations,...s.boundaries,...(s.attention?.parked||[]),...(s.feelings||[])].map(x=>[x.id,x]));$('situations').innerHTML=(s.attention?.choice?'<p>'+esc(s.attention.choice.reason)+'</p>':'')+s.situations.map(record).join('')||'<p class="muted">暂时没有特定关注。</p>';
+async function refresh(){loadSocial().catch(fail);const s=await api('state'),r=s.status;runtimeTimezone=r.timezone||'Europe/London';if(r.persona_name){document.querySelectorAll('.pn').forEach(e=>e.textContent=r.persona_name);document.title=r.persona_name+' · 生活'}recordsById=Object.fromEntries([...s.records,...s.situations,...s.boundaries,...(s.attention?.parked||[]),...(s.feelings||[])].map(x=>[x.id,x]));$('situations').innerHTML=(s.attention?.choice?'<p>'+esc(s.attention.choice.reason)+'</p>':'')+s.situations.map(record).join('')||'<p class="muted">暂时没有特定关注。</p>';
 $('parked').innerHTML=(s.attention?.parked||[]).map(x=>record(x)+'<p><small>等待：'+esc(label(x.attention.waiting_for))+' · '+esc(x.attention.reason)+(x.attention.reconsider_at?' · '+stamp(x.attention.reconsider_at):'')+'</small></p>').join('')||'<p class="muted">目前没有暂放事项。</p>';
 $('feelings-section').hidden=!(s.feelings||[]).length;$('feelings').innerHTML=(s.feelings||[]).map(record).join('');
 $('decisiontime').textContent=r.next_decision?'自主重新考虑时间：'+stamp(r.next_decision):'';

@@ -74,7 +74,7 @@ class Attention:
     def on_observation(self, oid):
         row = self.s.db.execute('SELECT * FROM observations WHERE id=?', (oid,)).fetchone()
         from .evidence import normalized
-        obs = normalized(row)
+        obs = normalized(row, self.s.zone)
         text = obs.get('text', '') if row['source'] in {'user', 'host'} else json.dumps(obs.get('content', {}), ensure_ascii=False)
         q = set(terms(text))
         if row['source']=='user' and text.strip() in {'好','好的','行','可以','去','同意','没问题'}:

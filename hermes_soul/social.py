@@ -5,7 +5,6 @@ approval no matter what the configuration says. Likes and favorites only need ho
 """
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 import json
 import random
 import re
@@ -18,7 +17,6 @@ from .evidence import compact_content, date_text
 from .schedule import sleep_until
 from .store import encode
 
-ZONE = ZoneInfo("Asia/Shanghai")
 TOOLS = {"like": "like_feed", "favorite": "favorite_feed", "comment": "post_comment_to_feed", "reply": "reply_notification"}
 DEFAULTS = {
     "like": {"mode": "live", "per_day": 10, "min_interval_seconds": 1800},
@@ -145,7 +143,7 @@ class Social:
         return [self.row(r) for r in self.s.db.execute("SELECT * FROM social_actions ORDER BY created DESC LIMIT ?", (limit,))]
 
     def day_start(self, now=None):
-        local = datetime.fromtimestamp(time.time() if now is None else now, ZONE)
+        local = datetime.fromtimestamp(time.time() if now is None else now, self.s.zone)
         return local.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
     def used_today(self, kind, now=None):
@@ -359,7 +357,7 @@ class Social:
         if sleep_until(self.cfg, now):
             return True
         d = self.cfg.get("delivery", {})
-        hour = datetime.fromtimestamp(now, ZONE).hour
+        hour = datetime.fromtimestamp(now, self.s.zone).hour
         start, end = d.get("quiet_start", 22), d.get("quiet_end", 8)
         return start != end and ((start <= hour < end) if start < end else (hour >= start or hour < end))
 

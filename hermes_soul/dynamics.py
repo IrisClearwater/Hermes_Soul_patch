@@ -15,7 +15,6 @@ Two weakly-coupled compartments prevent relational neglect from collapsing her i
      eta   in [-0.6, 0.6] : Slow Ornstein-Uhlenbeck endogenous mood drift
 """
 from datetime import datetime
-from zoneinfo import ZoneInfo
 import hashlib
 import math
 import time
@@ -23,7 +22,6 @@ import time
 from .schedule import sleep_until
 from .prompts import render
 
-ZONE = ZoneInfo("Asia/Shanghai")
 
 # Relational phase regimes ordered from warmest to coldest
 PHASES = ("attached", "missing", "anxious", "angry", "cold", "detached")
@@ -119,9 +117,8 @@ class Dynamics:
         self.s = store
         self.cfg = config
 
-    @staticmethod
-    def _initial_sleep_pressure(now):
-        dt = datetime.fromtimestamp(float(now), ZONE)
+    def _initial_sleep_pressure(self, now):
+        dt = datetime.fromtimestamp(float(now), self.s.zone)
         h = dt.hour + dt.minute / 60.0
         if h < 8.0:
             return round(clamp(0.55 * math.exp(-h / 4.2), 0.08, 0.75), 4)
@@ -372,7 +369,7 @@ class Dynamics:
             dt_h = dt_sec / 3600.0
             mid_t = t + 0.5 * dt_sec
             asleep = bool(sleep_until(self.cfg, mid_t))
-            local_hour = datetime.fromtimestamp(mid_t, ZONE).hour + datetime.fromtimestamp(mid_t, ZONE).minute / 60.0
+            local_hour = datetime.fromtimestamp(mid_t, self.s.zone).hour + datetime.fromtimestamp(mid_t, self.s.zone).minute / 60.0
 
             # Estimate waking gap at substep midpoint
             rem_h = (now - mid_t) / 3600.0
@@ -445,7 +442,7 @@ class Dynamics:
         elif st["S"] >= 0.45 and st["G"] <= 0.45:
             st["hysteresis_locked"] = False
 
-        local_dt = datetime.fromtimestamp(float(now), ZONE)
+        local_dt = datetime.fromtimestamp(float(now), self.s.zone)
         hour_of_day = local_dt.hour + local_dt.minute / 60.0
         mood_band, mood_desc = self.classify_mood(st["V"], st["A"], st["P_V"])
         cur_band, cur_desc = self.classify_curiosity(st.get("C", 0.48))
@@ -537,7 +534,7 @@ class Dynamics:
         was_locked = bool(st.get("hysteresis_locked", False))
 
         # Late-night chatting past 23:30 accumulates realistic homeostatic sleepiness
-        local_dt = datetime.fromtimestamp(now, ZONE)
+        local_dt = datetime.fromtimestamp(now, self.s.zone)
         local_h = local_dt.hour + local_dt.minute / 60.0
         if local_h >= 23.5 or local_h < 5.0:
             st["H"] = clamp(st.get("H", 0.5) + 0.03, 0.0, 1.0)
@@ -610,7 +607,7 @@ class Dynamics:
         st["C"] = clamp(st.get("C", 0.48) + 0.15, 0.05, 1.0)
         mood_band, mood_desc = self.classify_mood(st["V"], st["A"], st["P_V"])
         cur_band, cur_desc = self.classify_curiosity(st["C"])
-        local_dt = datetime.fromtimestamp(now, ZONE)
+        local_dt = datetime.fromtimestamp(now, self.s.zone)
         eng_band, eng_desc = self.classify_energy(st["H"], st["A"], local_dt.hour + local_dt.minute / 60.0)
         st["mood_band"] = mood_band
         st["mood_description"] = mood_desc
@@ -674,7 +671,7 @@ class Dynamics:
         t_sec = st.get("T_sec", 0.0)
         b_sens = st.get("B_sens", 0.15)
         cur_band, cur_desc = self.classify_curiosity(c_val)
-        local_dt = datetime.fromtimestamp(float(st.get("updated_at", time.time())), ZONE)
+        local_dt = datetime.fromtimestamp(float(st.get("updated_at", time.time())), self.s.zone)
         eng_band, eng_desc = self.classify_energy(h_val, st["A"], local_dt.hour + local_dt.minute / 60.0)
         att_style, att_desc = self.classify_attachment_style(t_sec, b_sens)
         params = self.effective_params(st)

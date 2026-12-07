@@ -3,6 +3,7 @@ home: ~/.local/share/hermes-soul
 hermes_root: ~/.hermes/hermes-agent
 hermes_home: ~/.hermes/profiles/hermes-soul   # 后台活动专用的 Hermes profile
 python: ~/.hermes/hermes-agent/venv/bin/python
+timezone: Europe/London
 host: 127.0.0.1
 port: 9120
 access_token_file: ~/.config/hermes-soul/access.token
@@ -50,7 +51,6 @@ sleep_schedule:
   enabled: true
   start: "00:00"
   end: "08:00"
-  timezone: Asia/Shanghai
 
 # 轻量检查仍每 12 分钟；没有新信息时，模型重新考虑逐渐延后。
 decision_min_seconds: 1800

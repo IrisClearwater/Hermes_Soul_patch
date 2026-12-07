@@ -1,6 +1,6 @@
 """Validated personal state; models propose, the host owns transitions and evidence."""
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from .timezones import DEFAULT_ZONE
 import json
 import re
 import time
@@ -9,20 +9,19 @@ import uuid
 from .memory import active, rebuild_missing
 from .evidence import normalized
 
-ZONE = ZoneInfo("Asia/Shanghai")
 KINDS = {"interest", "belief", "relationship", "intention", "task", "situation", "boundary", "agreement", "affect"}
 SLOTS = {"attention", "open_question", "continuation", "parked", "unsaid", "relationship", "commitment"}
 COMMITMENT_CUE = re.compile(r"约|带你|陪你|一起去|说好|答应|去喝|去吃|去逛|买盆|下午茶|看展|看电影|见面|兑现")
 _WEEKDAY_MAP = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
 
 
-def parse_temporal_window(text, ref_ts=None):
+def parse_temporal_window(text, ref_ts=None, zone=DEFAULT_ZONE):
     """Parse Chinese relative calendar expressions into (window_start, window_end) Unix timestamps."""
     s = str(text or "")
     if not s.strip():
         return None
     now = time.time() if ref_ts is None else float(ref_ts)
-    dt = datetime.fromtimestamp(now, ZONE)
+    dt = datetime.fromtimestamp(now, zone)
     midnight = dt.replace(hour=0, minute=0, second=0, microsecond=0)
 
     def span(day_dt, start_h, end_h):
@@ -121,7 +120,7 @@ class Life:
                     continue
                 text = r["label"] + " " + p.get("content", "")
                 if (p.get("waiting_for") == "time" or r["kind"] == "agreement") and COMMITMENT_CUE.search(text):
-                    win = parse_temporal_window(text, ref_ts=r["updated"])
+                    win = parse_temporal_window(text, ref_ts=r["updated"], zone=self.s.zone)
                     if win and win[1] > now:
                         ws, we = win
                         if rescued_v06:
@@ -246,7 +245,7 @@ class Life:
             else:
                 full_txt = u["label"] + " " + u["content"]
                 if (p.get("waiting_for") == "time" or u["kind"] == "agreement" or p.get("slot") == "commitment") and COMMITMENT_CUE.search(full_txt):
-                    win = parse_temporal_window(full_txt, ref_ts=now_ts)
+                    win = parse_temporal_window(full_txt, ref_ts=now_ts, zone=self.s.zone)
             if win:
                 ws, we = win
                 p["window_start"] = ws
@@ -260,7 +259,7 @@ class Life:
             quote = str(u.get("trigger_quote", "")).strip()
             scope = str(u.get("scope", "")).strip()
             fresh = [self.s.db.execute("SELECT * FROM observations WHERE id=?", (r,)).fetchone() for r in u["refs"] if r not in (prior["refs"] if prior else [])]
-            if not quote or not scope or not any(quote in json.dumps(normalized(r),ensure_ascii=False) for r in fresh):
+            if not quote or not scope or not any(quote in json.dumps(normalized(r, self.s.zone),ensure_ascii=False) for r in fresh):
                 raise ValueError("暂态感受需要新观察中的实际触发原文和影响范围")
             if len(quote) < 4 or any(w in quote for w in ("observed_at", "observation_id")):
                 raise ValueError("触发引用应为观察内容")
@@ -346,7 +345,7 @@ class Life:
         if u["kind"] in {"belief", "relationship", "intention", "task", "situation", "agreement"} and p["state"] not in {
                 "active", "dormant", "proposed", "ready", "waiting", "completed", "resolved", "archived"}:
             raise ValueError("无效记录状态")
-        evidence = [normalized(self.s.db.execute("SELECT * FROM observations WHERE id=?", (ref,)).fetchone()) for ref in u["refs"]]
+        evidence = [normalized(self.s.db.execute("SELECT * FROM observations WHERE id=?", (ref,)).fetchone(), self.s.zone) for ref in u["refs"]]
         p["evidence_class"] = "user_statement" if all(e["source"] == "user" for e in evidence) else "source_claim"
         if prior and not set(u["refs"])-set(prior["refs"]):
             p["uncertainty"] = previous.get("uncertainty", "high")

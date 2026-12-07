@@ -32,6 +32,8 @@ def load_config(path=None):
     data.setdefault("expression_review_min_seconds", 21600)
     data.setdefault("delivery", {"mode": "draft", "authorized": False})
     data.setdefault("embedding", {"enabled": False})
+    from .timezones import configured_zone
+    data["timezone"] = configured_zone(data).key
     from .schedule import sleep_until
     sleep_until(data)  # Validate an enabled schedule before starting the service.
     return data

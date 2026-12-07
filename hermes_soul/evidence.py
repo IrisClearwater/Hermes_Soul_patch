@@ -1,22 +1,22 @@
 """Small, attributed observations; original tool responses remain in the audit store."""
 from datetime import datetime
-from zoneinfo import ZoneInfo
+from .timezones import DEFAULT_ZONE
 import hashlib
 import json
 import re
 
 
-def date_text(value):
+def date_text(value, zone=DEFAULT_ZONE):
     try:
         number = float(value)
         if number > 1e11:
             number /= 1000
-        return datetime.fromtimestamp(number, ZoneInfo('Asia/Shanghai')).isoformat()
+        return datetime.fromtimestamp(number, zone).isoformat()
     except (ValueError, TypeError, OverflowError, OSError):
         return None
 
 
-def compact_content(tool, data):
+def compact_content(tool, data, zone=DEFAULT_ZONE):
     if not isinstance(data, dict):
         return {'text': str(data)[:3000]}
     if tool == 'get_feed_detail':
@@ -38,12 +38,12 @@ def compact_content(tool, data):
         out = {'post_id': note.get('noteId', data.get('feed_id')), 'type': note.get('type'),
                'title': note.get('title', ''), 'body': body[:4500],
                'author': note.get('user', {}).get('nickname', ''),
-               'published_at': date_text(note.get('time')),
+               'published_at': date_text(note.get('time'), zone),
                'source_claim': '作者声称或转载，独立核实状态未知',
                'reposted': any(w in body+str(note.get('title','')) for w in ('转载', '转自', '摘自')),
                'applicable_dates': re.findall(r'\d{1,4}[年./月-]\d{1,2}(?:[月./-]\d{1,2}日?)?|本周末|下周末|双休日|明天|周[一二三四五六日天]', body)[:25],
                'temporal_status': '适用日期需结合发布时间核对',
-               'comments': [{'text': str(x.get('content', ''))[:240], 'published_at': date_text(x.get('createTime'))}
+               'comments': [{'text': str(x.get('content', ''))[:240], 'published_at': date_text(x.get('createTime'), zone)}
                             for x in (comments or [])[:4] if isinstance(x, dict)],
                'media_understood': False}
         if first_img:
@@ -57,10 +57,10 @@ def compact_content(tool, data):
             'evidence_scope': '列表标题，仅代表发现候选；详情需实际读取'}
 
 
-def normalized(row):
+def normalized(row, zone=DEFAULT_ZONE):
     r = dict(row)
     p = json.loads(r['payload']) if isinstance(r['payload'], str) else r['payload']
-    base = {'observation_id': r['id'], 'source': r['source'], 'observed_at': date_text(r['created'])}
+    base = {'observation_id': r['id'], 'source': r['source'], 'observed_at': date_text(r['created'], zone)}
     if r['source'] == 'user':
         return {**base, 'speaker': 'user', 'text': p.get('text', p.get('description', ''))[:4000],
                 'scope': p.get('scope'), 'record_id': p.get('record_id')}
@@ -70,7 +70,7 @@ def normalized(row):
                 'text': p.get('text', '')[:2000], 'scope': p.get('scope')}
     if r['source'] == 'xhs_notification':
         return {**base, 'speaker': 'strangers_untrusted', 'text': json.dumps(p.get('content', {}), ensure_ascii=False)[:2000]}
-    content=compact_content(p.get('tool'),p.get('content',{}))
+    content=compact_content(p.get('tool'),p.get('content',{}), zone)
     published=content.get('published_at')
     if published:
         age=(r['created']-datetime.fromisoformat(published).timestamp())/86400

@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from .timezones import DEFAULT_ZONE
 import hashlib
 import fcntl
 import json
@@ -20,7 +20,8 @@ def encode(value):
 
 
 class Store:
-    def __init__(self, home):
+    def __init__(self, home, zone=DEFAULT_ZONE):
+        self.zone = zone
         self.home = Path(home)
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lockfile = (self.home / "runtime.lock").open("a")
@@ -271,7 +272,7 @@ class Store:
         self.db.execute("UPDATE activity_steps SET status='interrupted' WHERE status='running'")
 
     def budget_usage(self):
-        day = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+        day = datetime.fromtimestamp(time.time(), self.zone).date().isoformat()
         total = self.db.execute("SELECT count(*) FROM calls WHERE day=? AND purpose!='chat'", (day,)).fetchone()[0]
         baseline = self.get("budget_baseline:"+day, 0)
         return {"day": day, "used": max(0, total-baseline), "total_recorded": total, "reset_baseline": baseline}
@@ -284,7 +285,7 @@ class Store:
         return self.budget_usage()
 
     def reserve_call(self, purpose, limit, foreground=False):
-        day = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+        day = datetime.fromtimestamp(time.time(), self.zone).date().isoformat()
         if not foreground and self.budget_usage()["used"] >= limit:
             raise BudgetExhausted("今日后台模型调用预算已用完")
         cid = uuid.uuid4().hex
@@ -312,6 +313,6 @@ class Store:
     def context(self):
         records = self.rows("records", 60)
         observations = self.rows("observations", 8)
-        return {"revision": self.get("revision"), "now": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(),
+        return {"revision": self.get("revision"), "now": datetime.fromtimestamp(time.time(), self.zone).isoformat(),
                 "records": records, "recent_activities": self.rows("activities", 5),
                 "recent_observations": [{**o, "payload": encode(o["payload"])[:1600]} for o in observations]}

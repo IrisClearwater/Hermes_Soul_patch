@@ -1,7 +1,6 @@
 """Durable expression decisions. Delivery is opt-in and never blindly retried."""
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 import hashlib
 import json
 import re
@@ -71,7 +70,7 @@ class Expressions:
     def on_observation(self, oid):
         from .evidence import normalized
         from .memory import terms
-        observation = normalized(self.s.db.execute("SELECT * FROM observations WHERE id=?",(oid,)).fetchone())
+        observation = normalized(self.s.db.execute("SELECT * FROM observations WHERE id=?",(oid,)).fetchone(), self.s.zone)
         q=set(terms(json.dumps(observation,ensure_ascii=False)))
         for row in self.rows():
             if row['status']=='waiting' and oid not in row['refs'] and len(q & set(terms(row['content']))) >= 3:
@@ -124,14 +123,15 @@ class Expressions:
             return "刚有交流，暂不追加主动消息"
         if self.s.db.execute("SELECT 1 FROM records WHERE kind='boundary' AND json_extract(payload,'$.action')='pause' AND json_extract(payload,'$.state')='active' AND json_extract(payload,'$.review_at')>? LIMIT 1", (time.time(),)).fetchone():
             return "交流暂停期间不主动追加消息"
-        hour = datetime.now(ZoneInfo("Asia/Shanghai")).hour
+        local = datetime.fromtimestamp(time.time(), self.s.zone)
+        hour = local.hour
         start, end = d.get("quiet_start", 22), d.get("quiet_end", 8)
         quiet = (start <= hour < end) if start < end else (hour >= start or hour < end)
         if start != end and quiet:
             return "免打扰时段"
         sent = [r for r in self.rows() if r["status"] in {"sent", "sending", "uncertain"}]
-        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
-        if sum(datetime.fromtimestamp(r["updated"], ZoneInfo("Asia/Shanghai")).date() == today for r in sent) >= d.get("max_per_day", 32):
+        today = local.date()
+        if sum(datetime.fromtimestamp(r["updated"], self.s.zone).date() == today for r in sent) >= d.get("max_per_day", 32):
             return "今日主动消息额度已用完"
         if mode == "qq":
             uid, _ = self._qq_delivery_target()
