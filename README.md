@@ -12,6 +12,18 @@ Hermes_Soul_patch is a standalone service plus a Hermes lifecycle plugin. Hermes
 
 ---
 
+## Iris Lab: private text trial
+
+Iris Lab is this fork’s experimental terminal chat for [Hermes Agent](https://github.com/NousResearch/hermes-agent). It uses the upstream mood, energy, curiosity, circadian and relationship dynamics, including relationship decay, without running the upstream autonomous worker. Behavioural state persists between sessions; it is not long-term conversation memory. The runtime defaults to `Europe/London` (GMT/BST), with a configurable IANA timezone for the full service.
+
+- **On the configured Iris Lab host:** run `~/.hermes/profiles/iris-lab/runtime/chat`. This host-local wrapper starts and stops the local model; it is not part of the checkout.
+- **From a clone:** see the [lab setup and launcher notes](lab_chat/README.md). A clone alone is not enough: the experimental launcher expects a provisioned Linux lab environment and a trusted local OpenAI-compatible model endpoint.
+- **In chat:** use `/state` after a model reply to inspect the actual behaviour cue, or `/quit` to exit. Use `--without-behaviour` for a baseline with the same model. The lab distinguishes the gap before you opened the chat from time between individual turns.
+
+The trial does not use Xiaohongshu, QQ, Telegram, Discord, voice, or proactive messaging. Those features and the service setup below describe **upstream Hermes Soul Patch**, not prerequisites or instructions for launching Iris Lab.
+
+---
+
 ## Spotlight: Why Model Inner Feelings as a 12D Continuous ODE?
 
 Most AI companions fake emotions with **discrete timers** or **static prompt tags**. That creates three classic illusions-breakers:
